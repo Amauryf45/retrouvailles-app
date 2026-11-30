@@ -13,7 +13,18 @@ const CHOICES: SegOption<Level | null>[] = [
 
 // Réglage du lien entre moi et une autre personne. Le changement vaut pour les deux, sans validation.
 // L'écran change tout de suite ; le serveur suit.
-export function LinkControl({ otherId, level, className = "" }: { otherId: string; level: Level | null; mutate?: () => void; className?: string }) {
+export function LinkControl({
+  otherId,
+  level,
+  className = "",
+  full = false,
+}: {
+  otherId: string;
+  level: Level | null;
+  mutate?: () => void;
+  className?: string;
+  full?: boolean; // toute la largeur disponible (jusqu'à une limite), pour les listes
+}) {
   const [error, setError] = useState("");
   async function set(value: Level | null, e: React.MouseEvent) {
     if (value === level) return;
@@ -30,7 +41,7 @@ export function LinkControl({ otherId, level, className = "" }: { otherId: strin
   }
   return (
     <div className={className}>
-      <Segmented options={CHOICES} value={level} onChange={set} label="Votre lien" className="w-64 max-w-full" />
+      <Segmented options={CHOICES} value={level} onChange={set} label="Votre lien" className={full ? "w-full max-w-sm" : "w-64 max-w-full"} />
       {error && <p className="mt-1 text-sm font-semibold text-pink">{error}</p>}
     </div>
   );

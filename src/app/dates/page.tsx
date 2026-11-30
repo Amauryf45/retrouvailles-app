@@ -83,7 +83,7 @@ function Weekend({ state, option, leading, index, mutate }: { state: AppState; o
       </span>
       <h2 className="text-xl sm:text-2xl">{formatRange(option.start, option.end)}</h2>
       <div className="flex flex-wrap gap-x-4">
-        {isBirthday && <span className="tag-line text-pink">Le weekend de l'anniversaire</span>}
+        {isBirthday && <span className="tag-line text-pink">Le vrai weekend</span>}
         {option.label && <span className="tag-line">{option.label}</span>}
         {chosen ? <span className="tag-line text-mint">Date retenue</span> : leading && <span className="tag-line">En tête</span>}
       </div>

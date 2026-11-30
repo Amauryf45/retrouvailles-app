@@ -57,8 +57,9 @@ function Links({ state, mutate }: { state: AppState; mutate: () => void }) {
         <SuggestButton state={state} mutate={mutate} />
       </p>
 
-      <div className="sticky top-0 z-10 -mx-5 mt-4 space-y-3 bg-paper/95 px-5 pb-3 pt-16 backdrop-blur-xl">
-        <input className="field" type="search" placeholder="Chercher un prénom" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Chercher une personne" />
+      <div className="sticky top-0 z-10 -mx-5 mt-8 space-y-3 bg-paper px-5 pb-3 pt-3">
+        {/* Sur téléphone, le bouton Accueil flotte en haut à droite : la recherche s'arrête avant lui. */}
+        <input className="field max-lg:!w-[calc(100%-118px)]" type="search" placeholder="Chercher…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Chercher une personne" />
         {/* Une seule ligne qui défile sur le côté : la barre reste basse sur téléphone. */}
         <div className="-mx-5 flex items-center gap-2 overflow-x-auto px-5 pb-1 [&>*]:shrink-0">
           <span className="mr-1 text-sm text-soft">Filtrer :</span>
@@ -73,7 +74,7 @@ function Links({ state, mutate }: { state: AppState; mutate: () => void }) {
 
       <ul className="mt-4">
         {shown.map((g, i) => (
-          <li key={g.id} className="rise flex flex-wrap items-center justify-between gap-x-3 gap-y-3 py-4" style={{ ["--i" as string]: Math.min(i, 12) }}>
+          <li key={g.id} className="rise py-4" style={{ ["--i" as string]: Math.min(i, 12) }}>
             <Link href={`/p/${g.id}`} className="flex min-w-0 items-center gap-3 transition hover:translate-x-1">
               <Avatar guest={g} tags={state.tags} size={44} className="avatar" />
               <span className="min-w-0">
@@ -83,7 +84,7 @@ function Links({ state, mutate }: { state: AppState; mutate: () => void }) {
                   {g.tagIds.map((t) => {
                     const tag = state.tags.find((x) => x.id === t);
                     return tag ? (
-                      <span key={t} style={{ color: tag.color }} className={me.tagIds.includes(t) ? "underline underline-offset-2" : ""}>
+                      <span key={t} style={{ color: `color-mix(in srgb, ${tag.color} 70%, white)` }}>
                         {tag.name}
                       </span>
                     ) : null;
@@ -91,7 +92,7 @@ function Links({ state, mutate }: { state: AppState; mutate: () => void }) {
                 </span>
               </span>
             </Link>
-            <LinkControl otherId={g.id} level={links.get(g.id) ?? null} mutate={mutate} />
+            <LinkControl otherId={g.id} level={links.get(g.id) ?? null} mutate={mutate} className="mt-3" full />
           </li>
         ))}
       </ul>
