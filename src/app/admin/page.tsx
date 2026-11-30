@@ -28,14 +28,58 @@ type AdminState = {
   options: DateOption[];
   availabilities: Availability[];
   mails: { id: string; subject: string; audience: string; sent_count: number; failed_count: number; created_at: string }[];
+  news: { id: string; title: string; body: string; at: string }[];
+  suggestions: { id: string; from: string; names: string; message: string; handled: boolean; at: string }[];
 };
 type Ctx = { data: AdminState; run: (fn: () => Promise<unknown>, done?: string) => Promise<void> };
 
-const TABS = ["Invités", "Dates", "Groupes", "Mails", "Textes"] as const;
-const TAB_ICON: Record<(typeof TABS)[number], IconName> = { Invités: "links", Dates: "dates", Groupes: "groups", Mails: "mail", Textes: "text" };
+const TABS = ["Invités", "Dates", "Groupes", "Nouvelles", "Textes"] as const;
+const TAB_ICON: Record<(typeof TABS)[number], IconName> = { Invités: "links", Dates: "dates", Groupes: "groups", Nouvelles: "mail", Textes: "text" };
+const DAY = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
 
 async function copy(text: string) {
   await navigator.clipboard.writeText(text);
+}
+
+// Messages "Je ne connais pas 3 personnes" : des noms proposés et un mot pour l'organisateur.
+function Suggestions({ data, run, onUse }: Ctx & { onUse: (names: string) => void }) {
+  const [showDone, setShowDone] = useState(false);
+  const todo = data.suggestions.filter((s) => !s.handled);
+  const done = data.suggestions.filter((s) => s.handled);
+  if (!data.suggestions.length) return null;
+  const list = showDone ? data.suggestions : todo;
+  return (
+    <div className="panel space-y-4">
+      <h2 className="text-xl font-extrabold">Propositions des invités {todo.length > 0 && <span className="badge ml-2">{todo.length}</span>}</h2>
+      {todo.length === 0 && !showDone && <p className="text-sm text-soft">Tout est traité.</p>}
+      <ul className="space-y-5">
+        {list.map((s) => (
+          <li key={s.id} className={s.handled ? "opacity-50" : ""}>
+            <p className="text-sm text-soft">
+              {s.from}, le {DAY(s.at)}
+            </p>
+            {s.names && <p className="mt-1 whitespace-pre-line font-semibold">{s.names}</p>}
+            {s.message && <p className="mt-1 whitespace-pre-line text-soft">« {s.message} »</p>}
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+              {s.names && !s.handled && (
+                <button type="button" className="mini" onClick={() => onUse(s.names)}>
+                  Mettre ces noms dans la liste à ajouter
+                </button>
+              )}
+              <button type="button" className="link" onClick={() => run(() => admin("handleSuggestion", { id: s.id, handled: !s.handled }))}>
+                {s.handled ? "Remettre à traiter" : "Marquer comme traité"}
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {done.length > 0 && (
+        <button type="button" className="link text-sm" onClick={() => setShowDone(!showDone)}>
+          {showDone ? "Cacher les messages traités" : `Voir les ${done.length} message${done.length > 1 ? "s" : ""} traité${done.length > 1 ? "s" : ""}`}
+        </button>
+      )}
+    </div>
+  );
 }
 
 function Guests({ data, run }: Ctx) {
@@ -55,6 +99,7 @@ function Guests({ data, run }: Ctx) {
         {active.length} invités, {active.filter((g) => g.joined).length} ont ouvert leur lien, {active.filter((g) => g.answers > 0).length} ont
         répondu au sondage, {active.filter((g) => g.email).length} veulent les mails.
       </p>
+      <Suggestions data={data} run={run} onUse={(names) => setLines((cur) => [cur.trim(), names.trim()].filter(Boolean).join("\n"))} />
       <form
         className="panel space-y-3"
         onSubmit={(e) => {
@@ -78,63 +123,61 @@ function Guests({ data, run }: Ctx) {
         ))}
       </div>
 
-      <ul className="space-y-2">
+      <ul>
         {shown.map((g) => (
-          <li key={g.id} className={`rounded-2xl bg-card p-4 ${g.removed ? "opacity-60" : ""}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="font-bold">
-                  {g.firstName} {g.lastName} {g.essential && <span title="Indispensable">★</span>}
-                </p>
-                <p className="text-sm text-soft">
-                  {g.removed
-                    ? "A supprimé son profil"
-                    : [
-                        g.joined ? "lien ouvert" : "lien pas ouvert",
-                        `dispos ${g.answers}/${total}`,
-                        `${g.links} liens`,
-                        g.hasPhoto ? "photo" : "sans photo",
-                        g.email ?? "pas de mail",
-                      ].join(", ")}
-                </p>
-                <p className="mt-1 flex flex-wrap gap-1">
-                  {g.tagIds.map((t) => {
-                    const tag = data.tags.find((x) => x.id === t);
-                    return tag ? (
-                      <span key={t} className="rounded-full px-2 py-0.5 text-xs font-bold text-white" style={{ background: tag.color }}>
-                        {tag.name}
-                      </span>
-                    ) : null;
-                  })}
-                </p>
-              </div>
+          <li key={g.id} className={`rule py-4 ${g.removed ? "opacity-50" : ""}`}>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <p className="font-bold">
+                {g.firstName} {g.lastName} {g.essential && <span title="Indispensable" className="text-sun">★</span>}
+              </p>
+              {g.tagIds.map((t) => {
+                const tag = data.tags.find((x) => x.id === t);
+                return tag ? (
+                  <span key={t} className="text-xs font-bold" style={{ color: tag.color }}>
+                    {tag.name}
+                  </span>
+                ) : null;
+              })}
+            </div>
+            <p className="mt-0.5 text-sm text-soft">
+              {g.removed
+                ? "A supprimé son profil"
+                : [
+                    g.joined ? "lien ouvert" : "lien pas ouvert",
+                    `dispos ${g.answers}/${total}`,
+                    `${g.links} liens`,
+                    g.hasPhoto ? "photo" : "sans photo",
+                    g.email ?? "pas de mail",
+                  ].join(", ")}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
               {!g.removed && (
-                <div className="flex flex-wrap gap-2 text-sm">
-                  <button type="button" className="btn-quiet" onClick={() => flash(g.id + "m", message(g))}>
+                <>
+                  <button type="button" className="mini" onClick={() => flash(g.id + "m", message(g))}>
                     {copied === g.id + "m" ? "Copié" : "Copier le message"}
                   </button>
-                  <a className="btn-quiet" href={`https://wa.me/?text=${encodeURIComponent(message(g))}`} target="_blank" rel="noreferrer">
+                  <a className="mini" href={`https://wa.me/?text=${encodeURIComponent(message(g))}`} target="_blank" rel="noreferrer">
                     WhatsApp
                   </a>
-                  <button type="button" className="btn-quiet" onClick={() => flash(g.id + "l", link(g))}>
-                    {copied === g.id + "l" ? "Copié" : "Copier le lien"}
+                  <button type="button" className="link" onClick={() => flash(g.id + "l", link(g))}>
+                    {copied === g.id + "l" ? "Copié" : "Lien"}
                   </button>
-                  <button type="button" className="btn-quiet" aria-pressed={g.essential} onClick={() => run(() => admin("updateGuest", { ...g, essential: !g.essential }))}>
-                    {g.essential ? "Retirer ★" : "Indispensable ★"}
+                  <button type="button" className="link" aria-pressed={g.essential} onClick={() => run(() => admin("updateGuest", { ...g, essential: !g.essential }))}>
+                    {g.essential ? "Retirer ★" : "★ Indispensable"}
                   </button>
-                  <button type="button" className="btn-quiet" onClick={() => run(() => admin("actAs", { id: g.id }).then(() => { location.href = "/"; }))}>
+                  <button type="button" className="link" onClick={() => run(() => admin("actAs", { id: g.id }).then(() => { location.href = "/"; }))}>
                     Ouvrir comme
                   </button>
-                </div>
+                </>
               )}
               <button
                 type="button"
-                className="text-sm font-semibold text-soft underline"
+                className="link text-soft"
                 onClick={() => {
                   if (confirm(`Retirer définitivement ${g.firstName} ${g.lastName} de la liste, avec toutes ses réponses ?`)) run(() => admin("deleteGuest", { id: g.id }));
                 }}
               >
-                Retirer de la liste
+                Retirer
               </button>
             </div>
           </li>
@@ -333,7 +376,106 @@ const PRESETS = [
   },
 ];
 
-function Mails({ data, run }: Ctx) {
+// Nouvelles : publiées sur le site (page « Nouvelles », pastille sur le menu), et si on veut envoyées par mail.
+function NewsEditor({ data, run }: Ctx) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [alsoMail, setAlsoMail] = useState(false);
+  const withMail = data.guests.filter((g) => g.email && !g.removed).length;
+  const reset = () => {
+    setEditing(null);
+    setTitle("");
+    setBody("");
+    setAlsoMail(false);
+  };
+  const publish = () => {
+    const mail = alsoMail && !editing;
+    if (mail && !confirm(`Publier et envoyer par mail à ${withMail} personnes ? On ne peut pas rattraper le mail.`)) return;
+    run(
+      async () => {
+        await admin("saveNews", { id: editing, title, body });
+        if (mail) {
+          const res = await admin("sendMail", { subject: title, body: `${body}\n\nToutes les nouvelles sur le site : {lien}`, audience: "all" });
+          if (res.failed?.length) throw new Error(`Publiée, mais ${res.failed.length} mail(s) en échec : ${res.failed.join(", ")}`);
+        }
+        reset();
+      },
+      editing ? "Nouvelle modifiée" : mail ? "Nouvelle publiée et envoyée par mail" : "Nouvelle publiée",
+    );
+  };
+  return (
+    <div className="space-y-5">
+      <form
+        className="panel space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          publish();
+        }}
+      >
+        <h2 className="text-xl font-extrabold">{editing ? "Modifier la nouvelle" : "Publier une nouvelle"}</h2>
+        <p className="text-sm text-soft">
+          Elle s'affiche sur la page « Nouvelles » et en haut de l'accueil. Une pastille rose sur le menu prévient ceux qui ne l'ont pas
+          encore lue : pas besoin d'avoir donné son mail.
+        </p>
+        <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Titre, ex. La date est choisie !" aria-label="Titre" maxLength={120} />
+        <textarea className="field h-40" value={body} onChange={(e) => setBody(e.target.value)} placeholder="Le texte. Une ligne vide sépare les paragraphes, les liens deviennent cliquables." aria-label="Texte" />
+        {!editing && (
+          <label className={`flex items-start gap-3 text-sm ${data.mailConfigured ? "" : "opacity-50"}`}>
+            <input type="checkbox" className="mt-0.5 h-5 w-5" checked={alsoMail} disabled={!data.mailConfigured} onChange={(e) => setAlsoMail(e.target.checked)} />
+            <span>
+              Envoyer aussi par mail aux {withMail} personnes qui l'ont accepté
+              {!data.mailConfigured && " (envoi de mails pas encore branché)"}
+            </span>
+          </label>
+        )}
+        <div className="flex flex-wrap gap-3">
+          <button className="btn" disabled={!title.trim() || !body.trim()}>
+            {editing ? "Enregistrer" : "Publier"}
+          </button>
+          {editing && (
+            <button type="button" className="btn-quiet" onClick={reset}>
+              Annuler
+            </button>
+          )}
+        </div>
+      </form>
+
+      {data.news.length > 0 && (
+        <div className="panel">
+          <h2 className="text-xl font-extrabold">Déjà publiées</h2>
+          <ul className="mt-3 space-y-4">
+            {data.news.map((n) => (
+              <li key={n.id}>
+                <p className="text-sm text-soft">{DAY(n.at)}</p>
+                <p className="font-semibold">{n.title}</p>
+                <div className="mt-1 flex gap-4 text-sm">
+                  <button type="button" className="link" onClick={() => { setEditing(n.id); setTitle(n.title); setBody(n.body); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                    Modifier
+                  </button>
+                  <button type="button" className="link text-soft" onClick={() => confirm(`Supprimer « ${n.title} » ?`) && run(() => admin("deleteNews", { id: n.id }), "Nouvelle supprimée")}>
+                    Supprimer
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Mails(ctx: Ctx) {
+  return (
+    <div className="space-y-10">
+      <NewsEditor {...ctx} />
+      <MailOnly {...ctx} />
+    </div>
+  );
+}
+
+function MailOnly({ data, run }: Ctx) {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [audience, setAudience] = useState("all");
@@ -358,7 +500,7 @@ function Mails({ data, run }: Ctx) {
       </div>
 
       <div className="panel space-y-3">
-        <h2 className="text-xl font-extrabold">Envoyer depuis le site</h2>
+        <h2 className="text-xl font-extrabold">Mail seul, sans publier sur le site</h2>
         {!data.mailConfigured && (
           <p className="rounded-2xl bg-sun/40 p-3 text-sm font-semibold">
             L'envoi n'est pas encore branché : il manque les variables SMTP (voir le README). En attendant, utilise « Copier les adresses ».
@@ -471,7 +613,7 @@ function Login({ onDone }: { onDone: () => void }) {
         admin("login", { code }).then(onDone, (err) => setError(err.message));
       }}
     >
-      <h1 className="text-4xl font-extrabold">Espace organisateur</h1>
+      <h1 style={{ fontSize: "clamp(1.9rem, 8.5vw, 2.6rem)" }}>Espace organisateur</h1>
       <input className="field mt-6" type="password" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code" aria-label="Code organisateur" autoFocus />
       {error && <p className="mt-2 font-semibold text-pink">{error}</p>}
       <button className="btn mt-4 w-full">Entrer</button>
@@ -502,14 +644,14 @@ export default function AdminPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 pb-20 pt-6">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-3xl font-extrabold">Espace organisateur</h1>
+        <h1 style={{ fontSize: "clamp(1.9rem, 6vw, 3rem)" }}>Espace organisateur</h1>
         <Link href="/" className="btn-quiet text-sm">
           Voir le site
         </Link>
       </div>
-      <div className="mt-4 flex gap-1 overflow-x-auto rounded-full bg-card p-1" role="tablist">
+      <div className="mt-4 grid grid-cols-5 gap-1 bg-card p-1" role="tablist">
         {TABS.map((t) => (
-          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setNote(null); }} className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold ${tab === t ? "bg-cobalt text-on-cobalt" : "text-soft"}`}>
+          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setNote(null); }} className={`flex flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-bold sm:flex-row sm:gap-1.5 sm:text-sm ${tab === t ? "bg-cobalt text-on-cobalt" : "text-soft"}`}>
             <Icon name={TAB_ICON[t]} size={18} />
             {t}
           </button>
@@ -524,7 +666,7 @@ export default function AdminPage() {
         {tab === "Invités" && <Guests {...ctx} />}
         {tab === "Dates" && <Dates {...ctx} />}
         {tab === "Groupes" && <Tags {...ctx} />}
-        {tab === "Mails" && <Mails {...ctx} />}
+        {tab === "Nouvelles" && <Mails {...ctx} />}
         {tab === "Textes" && <Texts {...ctx} />}
       </div>
     </main>

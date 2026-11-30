@@ -161,6 +161,7 @@ h1 {
   font-weight: 700;
   font-size: clamp(2.3rem, 10.5vw, 4.4rem);
   line-height: 0.98;
+  overflow-wrap: break-word; /* un mot trop long passe à la ligne au lieu d'être coupé */
   background: linear-gradient(100deg, #ffffff 15%, #cfc6ff 50%, #8ff3d6 95%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -391,6 +392,20 @@ input[type="checkbox"] {
 .chip[aria-pressed="true"] {
   box-shadow: 0 0 18px -4px currentColor;
 }
+/* Petit bouton pour les listes de l'espace organisateur. */
+.mini {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border: 1px solid rgb(190 180 255 / 0.35);
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+.mini:hover {
+  border-color: rgb(210 200 255 / 0.8);
+  background: rgb(139 123 255 / 0.12);
+}
 .link {
   color: #cfc6ff;
   text-decoration: underline;
@@ -445,6 +460,85 @@ input[type="checkbox"] {
 }
 .seg button:disabled {
   opacity: 0.5;
+}
+
+/* ───────── Retour à l'accueil, en haut de chaque page ───────── */
+.home-btn {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 14px;
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.8rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  background: rgb(5 7 26 / 0.55);
+  border: 1px solid rgb(190 180 255 / 0.32);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition:
+    border-color 0.2s,
+    background 0.2s,
+    transform 0.25s var(--ease-spring);
+}
+.home-btn:hover {
+  border-color: rgb(210 200 255 / 0.8);
+  background: rgb(139 123 255 / 0.15);
+}
+.home-btn:active {
+  transform: scale(0.95);
+}
+/* Pastille "nouvelles à lire" sur l'étoile du menu et dans le menu. */
+.orb-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--color-pink);
+  box-shadow: 0 0 10px var(--color-pink);
+  animation: twinkle 1.8s ease-in-out infinite;
+}
+.badge {
+  align-self: center;
+  min-width: 1.6rem;
+  padding: 0.1rem 0.45rem;
+  font-family: var(--font-sora);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-align: center;
+  color: #fff;
+  background: var(--color-pink);
+  box-shadow: 0 0 14px rgb(255 111 174 / 0.7);
+}
+
+/* ───────── Fenêtre par-dessus la page ───────── */
+.dialog-back {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(5 7 26 / 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: menu-in 0.3s var(--ease-out) both;
+}
+.dialog {
+  width: 100%;
+  max-width: 30rem;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: 1.75rem 1.5rem;
+  background: rgb(14 17 48 / 0.96);
+  border: 1px solid rgb(190 180 255 / 0.3);
+  box-shadow: 0 30px 80px -20px rgb(109 92 255 / 0.6);
 }
 
 /* ───────── Menu étoile ───────── */
@@ -552,6 +646,7 @@ input[type="checkbox"] {
   font-weight: 500;
   letter-spacing: 0;
   color: var(--color-soft);
+  white-space: nowrap;
   align-self: flex-end;
   padding-bottom: 0.65rem;
   text-shadow: none;
@@ -707,6 +802,16 @@ input[type="checkbox"] {
 .step:hover {
   transform: translateX(8px);
 }
+.step .chevron {
+  color: var(--color-soft);
+  transition:
+    color 0.2s,
+    transform 0.35s var(--ease-spring);
+}
+.step:hover .chevron {
+  color: #fff;
+  transform: translateX(4px);
+}
 .step-star {
   position: relative;
   z-index: 1;
@@ -721,6 +826,15 @@ input[type="checkbox"] {
 }
 
 /* ───────── Carte ───────── */
+/* L'aide s'efface d'elle-même après quelques secondes, pour libérer la vue. */
+.hint-out {
+  animation: hint-out 0.8s ease 6s forwards;
+}
+@keyframes hint-out {
+  to {
+    opacity: 0;
+  }
+}
 .edge-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;

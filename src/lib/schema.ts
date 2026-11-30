@@ -84,6 +84,27 @@ create table if not exists mail_log (
   failed_count int not null default 0,
   created_at timestamptz not null default now()
 );
+
+-- Nouvelles publiées par l'organisateur, lisibles sur le site (pour ceux qui ne veulent pas de mails).
+create table if not exists news (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  body text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+-- Dernière visite de la page des nouvelles, pour signaler celles pas encore lues.
+alter table guests add column if not exists news_seen_at timestamptz;
+
+-- "Je ne connais pas 3 personnes" : noms d'invités proposés et message pour l'organisateur.
+create table if not exists suggestions (
+  id uuid primary key default gen_random_uuid(),
+  guest_id uuid references guests(id) on delete cascade,
+  names text not null default '',
+  message text not null default '',
+  handled_at timestamptz,
+  created_at timestamptz not null default now()
+);
 `;
 
 // Données de départ, insérées une seule fois (base vide). Tout est modifiable dans /admin.

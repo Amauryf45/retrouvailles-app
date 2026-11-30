@@ -151,6 +151,33 @@ try {
     check(`page ${path} répond`, (await alice.get(path)).status === 200);
   }
 
+  // Nouvelles : publiées par l'organisateur, lues sur le site, pastille "non lu"
+  check("nouvelles : publication sans titre refusée", (await admin.admin("saveNews", { title: "", body: "x" })).status === 400);
+  check("nouvelles : publiée", (await admin.admin("saveNews", { title: "La date est choisie", body: "Rendez-vous en juillet.\n\nPlus d'infos : https://example.org" })).status === 200);
+  r = await alice.get("/api/state");
+  const news = r.data.news;
+  check("nouvelles : visibles par les invités", news.length === 1 && news[0].title === "La date est choisie");
+  check("nouvelles : non lue au départ", !r.data.me.newsSeenAt || news[0].at > r.data.me.newsSeenAt);
+  await alice.do("seenNews");
+  r = await alice.get("/api/state");
+  check("nouvelles : marquée comme lue", r.data.me.newsSeenAt && news[0].at <= r.data.me.newsSeenAt);
+  check("nouvelles : rien sans lien perso", (await anon.get("/api/state")).data.news.length === 0);
+  await admin.admin("saveNews", { id: news[0].id, title: "La date est fixée", body: "Rendez-vous en juillet." });
+  check("nouvelles : modifiée", (await alice.get("/api/state")).data.news[0].title === "La date est fixée");
+  await admin.admin("deleteNews", { id: news[0].id });
+  check("nouvelles : supprimée", (await alice.get("/api/state")).data.news.length === 0);
+  check("page /nouvelles répond", (await alice.get("/nouvelles")).status === 200);
+
+  // "Je ne connais pas 3 personnes" : proposer des invités ouvre la carte
+  check("propositions : message vide refusé", (await bob.do("suggest", { names: " ", message: "" })).status === 400);
+  check("propositions : envoyées", (await bob.do("suggest", { names: "Zoé Martin\nYann Petit", message: "Mes colocs" })).status === 200);
+  check("propositions : reconnues pour la carte", (await bob.get("/api/state")).data.me.suggested === true);
+  st = (await admin.admin("state")).data;
+  const sug = st.suggestions[0];
+  check("propositions : visibles par l'organisateur", sug && sug.names.includes("Yann Petit") && sug.from.startsWith("Bob") && !sug.handled);
+  await admin.admin("handleSuggestion", { id: sug.id, handled: true });
+  check("propositions : marquées comme traitées", (await admin.admin("state")).data.suggestions[0].handled === true);
+
   // Lien d'un autre invité ouvert sur un appareil déjà connecté : confirmation demandée
   r = await alice.get(`/i/${g.Bob.token}`);
   check("lien d'un autre : confirmation demandée", (r.headers.get("location") ?? "").includes(`/i/${g.Bob.token}/confirmer`));

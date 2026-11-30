@@ -23,9 +23,9 @@ export async function loadSettings(): Promise<Settings & { inviteTemplate: strin
 export async function buildState(me: Me | null, admin: boolean): Promise<AppState> {
   const { inviteTemplate: _t, ...settings } = await loadSettings();
   if (!me) {
-    return { me: null, settings, guests: [], tags: [], connections: [], options: [], availabilities: [] };
+    return { me: null, settings, guests: [], tags: [], connections: [], options: [], availabilities: [], news: [] };
   }
-  const [guests, guestTags, tags, connections, options, avail, early] = await Promise.all([
+  const [guests, guestTags, tags, connections, options, avail, early, news, suggested] = await Promise.all([
     q(`select id, first_name, last_name, photo_v, first_seen_at from guests
        where removed_at is null order by lower(first_name), lower(last_name)`),
     q(`select gt.guest_id, gt.tag_id from guest_tags gt join guests g on g.id = gt.guest_id where g.removed_at is null`),
@@ -38,6 +38,8 @@ export async function buildState(me: Me | null, admin: boolean): Promise<AppStat
        join guests g on g.id = a.guest_id where g.removed_at is null`),
     q(`select id from guests where first_answer_at is not null and removed_at is null
        order by first_answer_at limit 10`),
+    q(`select id, title, body, created_at from news order by created_at desc limit 50`),
+    q(`select 1 from suggestions where guest_id = $1 limit 1`, [me.id]),
   ]);
   const tagsByGuest = new Map<string, string[]>();
   for (const r of guestTags) {
@@ -46,7 +48,14 @@ export async function buildState(me: Me | null, admin: boolean): Promise<AppStat
   }
   const earlySet = new Set(early.map((r) => r.id));
   return {
-    me: { id: me.id, email: me.email ?? "", consent: !!me.email_consent_at, isAdmin: admin },
+    me: {
+      id: me.id,
+      email: me.email ?? "",
+      consent: !!me.email_consent_at,
+      isAdmin: admin,
+      suggested: suggested.length > 0,
+      newsSeenAt: me.news_seen_at ? new Date(me.news_seen_at).toISOString() : null,
+    },
     settings,
     guests: guests.map((g) => ({
       id: g.id,
@@ -61,5 +70,6 @@ export async function buildState(me: Me | null, admin: boolean): Promise<AppStat
     connections: connections.map((c) => ({ a: c.a_id, b: c.b_id, level: c.level })),
     options: options.map((o) => ({ id: o.id, start: o.start_date, end: o.end_date, label: o.label })),
     availabilities: avail.map((a) => ({ g: a.guest_id, o: a.option_id, s: a.status })),
+    news: news.map((n) => ({ id: n.id, title: n.title, body: n.body, at: new Date(n.created_at).toISOString() })),
   };
 }

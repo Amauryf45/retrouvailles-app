@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { Avatar, TagDot } from "@/components/Avatar";
 import { LinkControl } from "@/components/LinkControl";
+import { SuggestButton } from "@/components/Suggest";
 import { fullName, linkMap, progressOf } from "@/lib/client";
 import type { AppState } from "@/lib/types";
 
@@ -52,17 +53,20 @@ function Links({ state, mutate }: { state: AppState; mutate: () => void }) {
           </Link>
         )}
       </p>
+      <p className="rise mt-3 text-sm" style={{ ["--i" as string]: 2 }}>
+        <SuggestButton state={state} mutate={mutate} />
+      </p>
 
-      <div className="sticky top-0 z-10 -mx-5 mt-8 space-y-4 bg-paper/75 px-5 pb-4 pt-3 backdrop-blur-xl">
+      <div className="sticky top-0 z-10 -mx-5 mt-4 space-y-3 bg-paper/95 px-5 pb-3 pt-16 backdrop-blur-xl">
         <input className="field" type="search" placeholder="Chercher un prénom" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Chercher une personne" />
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        {/* Une seule ligne qui défile sur le côté : la barre reste basse sur téléphone. */}
+        <div className="-mx-5 flex items-center gap-2 overflow-x-auto px-5 pb-1 [&>*]:shrink-0">
+          <span className="mr-1 text-sm text-soft">Filtrer :</span>
           <button type="button" className="chip shrink-0" aria-pressed={onlyTodo} onClick={() => setOnlyTodo(!onlyTodo)} style={onlyTodo ? { background: "var(--color-ink)", borderColor: "var(--color-ink)", color: "var(--color-paper)" } : { background: "var(--color-card)", borderColor: "var(--color-line)", color: "var(--color-soft)" }}>
             Pas encore classés
           </button>
           {state.tags.map((t) => (
-            <span key={t.id} className="shrink-0">
-              <TagDot tag={t} active={tagId === t.id} onClick={() => setTagId(tagId === t.id ? null : t.id)} />
-            </span>
+            <TagDot key={t.id} tag={t} active={tagId === t.id} onClick={() => setTagId(tagId === t.id ? null : t.id)} />
           ))}
         </div>
       </div>
@@ -72,7 +76,20 @@ function Links({ state, mutate }: { state: AppState; mutate: () => void }) {
           <li key={g.id} className="rise flex flex-wrap items-center justify-between gap-x-3 gap-y-3 py-4" style={{ ["--i" as string]: Math.min(i, 12) }}>
             <Link href={`/p/${g.id}`} className="flex min-w-0 items-center gap-3 transition hover:translate-x-1">
               <Avatar guest={g} tags={state.tags} size={44} className="avatar" />
-              <span className="truncate font-semibold">{fullName(g)}</span>
+              <span className="min-w-0">
+                <span className="block truncate font-semibold">{fullName(g)}</span>
+                <span className="flex flex-wrap gap-x-3 text-xs font-semibold">
+                  {g.tagIds.length === 0 && <span className="text-soft">Pas encore de groupe</span>}
+                  {g.tagIds.map((t) => {
+                    const tag = state.tags.find((x) => x.id === t);
+                    return tag ? (
+                      <span key={t} style={{ color: tag.color }} className={me.tagIds.includes(t) ? "underline underline-offset-2" : ""}>
+                        {tag.name}
+                      </span>
+                    ) : null;
+                  })}
+                </span>
+              </span>
             </Link>
             <LinkControl otherId={g.id} level={links.get(g.id) ?? null} mutate={mutate} />
           </li>

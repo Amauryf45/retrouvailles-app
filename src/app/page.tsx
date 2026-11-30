@@ -5,7 +5,7 @@ import { Shell } from "@/components/Shell";
 import { Avatar } from "@/components/Avatar";
 import { Star } from "@/components/Star";
 import { reducedMotion } from "@/lib/fx";
-import { daysUntil, formatDay, formatRange, linkMap, progressOf, shortName, tally } from "@/lib/client";
+import { daysUntil, formatDay, formatRange, linkMap, progressOf, shortName, tally, unreadNews } from "@/lib/client";
 import type { AppState } from "@/lib/types";
 
 // Le grand chiffre compte jusqu'à sa valeur à l'arrivée sur la page.
@@ -28,6 +28,15 @@ function useCountUp(target: number) {
 
 const rise = (i: number) => ({ ["--i" as string]: i });
 
+// Chevron au bout d'une ligne cliquable : on voit tout de suite qu'elle mène quelque part.
+function Chevron() {
+  return (
+    <svg className="chevron ml-auto h-5 w-5 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="m7.5 4.5 5.5 5.5-5.5 5.5" />
+    </svg>
+  );
+}
+
 function Step({ done, href, title, detail }: { done: boolean; href: string; title: string; detail: string }) {
   return (
     <Link href={href} className="step" data-done={done}>
@@ -36,6 +45,7 @@ function Step({ done, href, title, detail }: { done: boolean; href: string; titl
         <span className="block text-lg font-semibold">{title}</span>
         <span className="block text-sm text-soft">{detail}</span>
       </span>
+      <Chevron />
     </Link>
   );
 }
@@ -55,6 +65,9 @@ function Home({ state }: { state: AppState }) {
     .sort((a, b) => b.n - a.n)
     .slice(0, 5);
   const left = settings.deadline ? daysUntil(settings.deadline) : null;
+  const latest = state.news[0];
+  const fresh = unreadNews(state) > 0;
+  const linksDone = p.links >= p.gate || state.me!.suggested;
 
   return (
     <div>
@@ -63,6 +76,16 @@ function Home({ state }: { state: AppState }) {
         <p className="text-soft">{settings.title}</p>
       </header>
       <h1 className="mt-6">Salut {me.firstName}</h1>
+
+      {latest && (
+        <Link href="/nouvelles" className="step rise mt-8 border-l-2 border-pink !py-2 pl-4" style={rise(1)}>
+          <span className="min-w-0">
+            <span className={`block text-sm font-semibold ${fresh ? "text-pink" : "text-soft"}`}>{fresh ? "Nouveau" : "Dernière nouvelle"}</span>
+            <span className="block truncate text-lg font-semibold">{latest.title}</span>
+          </span>
+          <Chevron />
+        </Link>
+      )}
 
       {chosen ? (
         <section className="rise mt-14" style={rise(1)}>
@@ -117,10 +140,16 @@ function Home({ state }: { state: AppState }) {
             detail={p.hasPhoto && p.hasTags ? "Photo et groupes en place" : !p.hasPhoto && !p.hasTags ? "Ajoute une photo et tes groupes" : p.hasPhoto ? "Il manque tes groupes" : "Il manque ta photo"}
           />
           <Step
-            done={p.links >= p.gate}
+            done={linksDone}
             href="/liens"
             title="Dire qui tu connais"
-            detail={p.links >= p.gate ? `${p.links} liens déclarés` : `${p.links} sur ${p.gate} liens pour débloquer la carte`}
+            detail={
+              p.links >= p.gate
+                ? `${p.links} liens déclarés`
+                : linksDone
+                  ? "Merci pour tes propositions, la carte est ouverte"
+                  : `${p.links} sur ${p.gate} liens pour débloquer la carte`
+            }
           />
         </div>
         {p.badges.length > 0 && (

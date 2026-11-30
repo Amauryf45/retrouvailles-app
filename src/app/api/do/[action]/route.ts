@@ -6,6 +6,7 @@ import { TAG_COLORS } from "@/lib/schema";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const isId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\r/g, "").trim().slice(0, max) : "");
 const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
 
 type Handler = (me: Me, body: any) => Promise<Response>;
@@ -115,12 +116,29 @@ const actions: Record<string, Handler> = {
     return json({ ok: true });
   },
 
+  // "Je ne connais pas 3 personnes" : des noms à inviter et/ou un message pour l'organisateur.
+  async suggest(me, { names, message }) {
+    const n = text(names, 2000);
+    const m = text(message, 2000);
+    if (!n && !m) return fail("Écris au moins un nom ou un message");
+    const count = (await q1<{ n: number }>("select count(*)::int as n from suggestions where guest_id = $1", [me.id]))!.n;
+    if (count >= 20) return fail("Tu as déjà envoyé beaucoup de messages, Amaury va les lire");
+    await q("insert into suggestions (guest_id, names, message) values ($1, $2, $3)", [me.id, n, m]);
+    return json({ ok: true });
+  },
+
+  async seenNews(me) {
+    await q("update guests set news_seen_at = now() where id = $1", [me.id]);
+    return json({ ok: true });
+  },
+
   // "Supprimer mon profil" : on efface photo, mail, groupes, liens et dispos.
   // Seul le nom reste, côté organisateur, pour savoir que la personne s'est retirée.
   async leave(me) {
     await q("delete from guest_tags where guest_id = $1", [me.id]);
     await q("delete from connections where a_id = $1 or b_id = $1", [me.id]);
     await q("delete from availabilities where guest_id = $1", [me.id]);
+    await q("delete from suggestions where guest_id = $1", [me.id]);
     await q(
       `update guests set photo_b64 = null, photo_v = 0, email = null, email_consent_at = null, removed_at = now()
        where id = $1`,

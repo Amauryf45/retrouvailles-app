@@ -85,6 +85,12 @@ export type Progress = {
   badges: { name: string; hint: string }[];
 };
 
+// Nouvelles publiées depuis la dernière visite de la page des nouvelles.
+export function unreadNews(state: AppState): number {
+  const seen = state.me?.newsSeenAt ?? "";
+  return state.news.filter((n) => n.at > seen).length;
+}
+
 export function progressOf(state: AppState, id: string): Progress {
   const g = state.guests.find((x) => x.id === id);
   const answered = state.availabilities.filter((a) => a.g === id).length;
@@ -116,7 +122,8 @@ export function progressOf(state: AppState, id: string): Progress {
     links: links.size,
     gate,
     percent,
-    mapUnlocked: hasTags && links.size >= gate,
+    // Proposer des invités à l'organisateur ouvre aussi la carte : personne ne reste bloqué.
+    mapUnlocked: hasTags && (links.size >= gate || (id === state.me?.id && state.me.suggested)),
     badges,
   };
 }

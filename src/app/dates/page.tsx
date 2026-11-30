@@ -50,6 +50,8 @@ function Weekend({ state, option, leading, index, mutate }: { state: AppState; o
   const links = linkMap(state, state.me!.id);
   const friendsIn = t.yes.filter((id) => links.get(id) === "friend").length;
   const chosen = state.settings.chosenOption === option.id;
+  const bday = state.settings.birthday;
+  const isBirthday = !!bday && option.start <= bday && bday <= option.end;
   const dots = [
     ...t.yes.map((id) => ({ id, s: "yes" })),
     ...t.maybe.map((id) => ({ id, s: "maybe" })),
@@ -81,6 +83,7 @@ function Weekend({ state, option, leading, index, mutate }: { state: AppState; o
       </span>
       <h2 className="text-xl sm:text-2xl">{formatRange(option.start, option.end)}</h2>
       <div className="flex flex-wrap gap-x-4">
+        {isBirthday && <span className="tag-line text-pink">Le weekend de l'anniversaire</span>}
         {option.label && <span className="tag-line">{option.label}</span>}
         {chosen ? <span className="tag-line text-mint">Date retenue</span> : leading && <span className="tag-line">En tête</span>}
       </div>

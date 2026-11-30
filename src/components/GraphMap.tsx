@@ -83,6 +83,7 @@ export function GraphMap({ state, mutate, header }: { state: AppState; mutate: (
   const layout = useMemo(() => computeLayout(state), [layoutKey]);
 
   const wrapRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [view, setView] = useState<View | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -99,17 +100,26 @@ export function GraphMap({ state, mutate, header }: { state: AppState; mutate: (
     return () => ro.disconnect();
   }, []);
 
+  // Zone libre de la carte : sous le titre et les filtres, au-dessus de l'étoile du menu, entre les bords.
+  function frame() {
+    const top = Math.max(0, (headerRef.current?.offsetHeight ?? 0) - 24);
+    const bottom = 110;
+    const side = size.w < 640 ? 12 : 72;
+    return { top, w: size.w - side * 2, h: Math.max(120, size.h - top - bottom) };
+  }
   function fit(): View {
     const { box } = layout;
-    const k = Math.min(size.w / (box.x1 - box.x0), size.h / (box.y1 - box.y0), 1.6);
-    return { k, x: size.w / 2 - ((box.x0 + box.x1) / 2) * k, y: size.h / 2 - ((box.y0 + box.y1) / 2) * k };
+    const f = frame();
+    const k = Math.min(f.w / (box.x1 - box.x0), f.h / (box.y1 - box.y0), 1.6);
+    return { k, x: size.w / 2 - ((box.x0 + box.x1) / 2) * k, y: f.top + f.h / 2 - ((box.y0 + box.y1) / 2) * k };
   }
   useEffect(() => {
     if (!size.w || !size.h || view) return;
     // Sur téléphone la vue d'ensemble est illisible : on ouvre centré sur soi, assez près pour lire les prénoms.
     const whole = fit();
     const mine = layout.pos.get(state.me!.id);
-    if (size.w < 640 && mine && whole.k < 0.7) setView({ k: 0.7, x: size.w / 2 - mine.x * 0.7, y: size.h / 2 - mine.y * 0.7 });
+    const f = frame();
+    if (size.w < 640 && mine && whole.k < 0.7) setView({ k: 0.7, x: size.w / 2 - mine.x * 0.7, y: f.top + f.h / 2 - mine.y * 0.7 });
     else setView(whole);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size, view]);
@@ -280,7 +290,7 @@ export function GraphMap({ state, mutate, header }: { state: AppState; mutate: (
       </div>
 
       {/* Calques par-dessus la carte : titre et filtres en haut, commandes à droite, fiche en bas. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-paper via-paper/70 to-transparent px-5 pb-10 pt-10">
+      <div ref={headerRef} className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-paper via-paper/70 to-transparent px-5 pb-10 pt-16">
         <div className="pointer-events-auto mx-auto max-w-5xl">
           {header}
           <div className="-mx-5 mt-5 flex gap-2 overflow-x-auto px-5 pb-1">
@@ -336,7 +346,7 @@ export function GraphMap({ state, mutate, header }: { state: AppState; mutate: (
           {sel.id !== state.me!.id && <LinkControl otherId={sel.id} level={myLinks.get(sel.id) ?? null} mutate={mutate} className="mt-4 w-full" />}
         </div>
       ) : (
-        <p className="pointer-events-none absolute inset-x-0 bottom-28 px-6 text-center text-xs text-soft">
+        <p className="hint-out pointer-events-none absolute inset-x-0 bottom-28 px-6 text-center text-xs text-soft">
           Glisse pour te déplacer, pince pour zoomer, touche une étoile pour voir ses liens.
         </p>
       )}

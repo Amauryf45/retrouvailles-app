@@ -14,6 +14,7 @@ export type Guest = {
 export type Connection = { a: string; b: string; level: Level };
 export type DateOption = { id: string; start: string; end: string; label: string };
 export type Availability = { g: string; o: string; s: Status };
+export type News = { id: string; title: string; body: string; at: string };
 
 export type Settings = {
   title: string;
@@ -31,6 +32,8 @@ export type MeState = {
   email: string;
   consent: boolean;
   isAdmin: boolean;
+  suggested: boolean; // a proposé des invités : la carte s'ouvre même sans 3 liens
+  newsSeenAt: string | null;
 };
 
 export type AppState = {
@@ -41,4 +44,5 @@ export type AppState = {
   connections: Connection[];
   options: DateOption[];
   availabilities: Availability[];
+  news: News[];
 };

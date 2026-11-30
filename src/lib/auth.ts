@@ -28,13 +28,14 @@ export type Me = {
   email_consent_at: Date | null;
   first_seen_at: Date | null;
   first_answer_at: Date | null;
+  news_seen_at: Date | null;
 };
 
 export async function currentGuest(): Promise<Me | null> {
   const token = (await cookies()).get(GUEST_COOKIE)?.value;
   if (!token) return null;
   return q1<Me>(
-    `select id, token, first_name, last_name, photo_v, email, email_consent_at, first_seen_at, first_answer_at
+    `select id, token, first_name, last_name, photo_v, email, email_consent_at, first_seen_at, first_answer_at, news_seen_at
      from guests where token = $1 and removed_at is null`,
     [token],
   );

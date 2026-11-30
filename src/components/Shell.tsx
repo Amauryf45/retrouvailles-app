@@ -6,16 +6,19 @@ import { useApp } from "@/lib/client";
 import { warp } from "@/lib/fx";
 import type { AppState } from "@/lib/types";
 import { Star } from "./Star";
+import { Icon } from "./Icons";
+import { unreadNews } from "@/lib/client";
 
 const NAV = [
   { href: "/", label: "Accueil", hint: "le weekend" },
+  { href: "/nouvelles", label: "Nouvelles", hint: "les infos" },
   { href: "/dates", label: "Dates", hint: "quel weekend" },
   { href: "/liens", label: "Liens", hint: "qui connais-tu" },
   { href: "/carte", label: "Carte", hint: "tout le monde" },
   { href: "/profil", label: "Profil", hint: "toi" },
 ];
 // Décalage de chaque étoile : les cinq forment une constellation, pas une liste.
-const OFFSET = [0, 34, 10, 46, 20];
+const OFFSET = [0, 12, 40, 14, 44, 22];
 
 const isOn = (href: string, path: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
@@ -106,7 +109,7 @@ function LoadError({ retry }: { retry: () => void }) {
 }
 
 // Menu plein écran : les rubriques sont les étoiles d'une constellation qui se trace à l'ouverture.
-function Menu({ path, isAdmin, onClose }: { path: string; isAdmin: boolean; onClose: () => void }) {
+function Menu({ path, isAdmin, unread, onClose }: { path: string; isAdmin: boolean; unread: number; onClose: () => void }) {
   const [d, setD] = useState("");
   // Les étoiles sont mesurées après rendu pour tracer les lignes entre elles.
   useLayoutEffect(() => {
@@ -140,7 +143,7 @@ function Menu({ path, isAdmin, onClose }: { path: string; isAdmin: boolean; onCl
               >
                 <Star className="menu-star" />
                 {n.label}
-                <small>{n.hint}</small>
+                {n.href === "/nouvelles" && unread > 0 ? <span className="badge">{unread}</span> : <small>{n.hint}</small>}
               </Link>
             </li>
           ))}
@@ -173,19 +176,27 @@ export function Shell({ children, bare = false }: { children: (state: AppState, 
   if (!state) return error ? <LoadError retry={() => mutate()} /> : <Loading />;
   if (!state.me) return <Welcome state={state} />;
   const current = NAV.find((n) => isOn(n.href, path));
+  const unread = unreadNews(state);
   return (
     <>
       {bare ? (
         children(state, () => mutate())
       ) : (
-        <main key={path} className="page mx-auto max-w-xl px-5 pb-40 pt-12">
+        <main key={path} className="page mx-auto max-w-xl px-5 pb-40 pt-16">
           {children(state, () => mutate())}
         </main>
       )}
-      {open && <Menu path={path} isAdmin={state.me.isAdmin} onClose={() => setOpen(false)} />}
+      {path !== "/" && !open && (
+        <Link href="/" className="home-btn" aria-label="Retour à l'accueil">
+          <Icon name="home" size={18} />
+          <span>Accueil</span>
+        </Link>
+      )}
+      {open && <Menu path={path} isAdmin={state.me.isAdmin} unread={unread} onClose={() => setOpen(false)} />}
       <button type="button" className="orb" aria-expanded={open} aria-label={open ? "Fermer le menu" : "Ouvrir le menu"} onClick={() => setOpen(!open)}>
         <Star size={46} />
         {!open && current && <span className="orb-label">{current.label}</span>}
+        {!open && unread > 0 && <span className="orb-dot" aria-label={`${unread} nouvelle${unread > 1 ? "s" : ""} à lire`} />}
       </button>
     </>
   );

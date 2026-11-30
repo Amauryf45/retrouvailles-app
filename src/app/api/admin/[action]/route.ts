@@ -43,10 +43,13 @@ async function adminState() {
     q("select id, subject, audience, sent_count, failed_count, created_at from mail_log order by created_at desc limit 30"),
     loadSettings(),
   ]);
-  const [tags, options, avail] = await Promise.all([
+  const [tags, options, avail, news, suggestions] = await Promise.all([
     q("select id, name, color from tags order by created_at, name"),
     q("select id, start_date, end_date, label from date_options order by start_date"),
     q("select guest_id, option_id, status from availabilities"),
+    q("select id, title, body, created_at from news order by created_at desc"),
+    q(`select s.id, s.names, s.message, s.handled_at, s.created_at, g.first_name, g.last_name
+       from suggestions s left join guests g on g.id = s.guest_id order by s.handled_at nulls first, s.created_at desc`),
   ]);
   const byGuest = new Map<string, string[]>();
   for (const r of guestTags) byGuest.set(r.guest_id, [...(byGuest.get(r.guest_id) ?? []), r.tag_id]);
@@ -71,6 +74,15 @@ async function adminState() {
       tagIds: byGuest.get(g.id) ?? [],
     })),
     mails,
+    news: news.map((n) => ({ id: n.id, title: n.title, body: n.body, at: new Date(n.created_at).toISOString() })),
+    suggestions: suggestions.map((s) => ({
+      id: s.id,
+      from: `${s.first_name ?? ""} ${s.last_name ?? ""}`.trim() || "Quelqu'un",
+      names: s.names,
+      message: s.message,
+      handled: !!s.handled_at,
+      at: new Date(s.created_at).toISOString(),
+    })),
   };
 }
 
@@ -186,6 +198,27 @@ const actions: Record<string, Handler> = {
     }
     await q("insert into settings (key, value) values ('birthday', $1) on conflict (key) do update set value = excluded.value", [birthday]);
     return json({ ok: true, added, removed });
+  },
+
+  async saveNews({ id, title, body }) {
+    const t = clean(title, 120);
+    const b = String(body ?? "").replace(/\r/g, "").trim().slice(0, 8000);
+    if (!t || !b) return fail("Il faut un titre et un texte");
+    if (isId(id)) await q("update news set title = $1, body = $2, updated_at = now() where id = $3", [t, b, id]);
+    else await q("insert into news (title, body) values ($1, $2)", [t, b]);
+    return json({ ok: true });
+  },
+
+  async deleteNews({ id }) {
+    if (!isId(id)) return fail("Nouvelle inconnue");
+    await q("delete from news where id = $1", [id]);
+    return json({ ok: true });
+  },
+
+  async handleSuggestion({ id, handled }) {
+    if (!isId(id)) return fail("Message inconnu");
+    await q("update suggestions set handled_at = $1 where id = $2", [handled ? new Date() : null, id]);
+    return json({ ok: true });
   },
 
   async addOption({ start, end, label }) {
