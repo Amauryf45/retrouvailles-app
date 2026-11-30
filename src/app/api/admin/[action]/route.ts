@@ -7,7 +7,14 @@ import { TAG_COLORS } from "@/lib/schema";
 import { weekendsAround } from "@/lib/weekends";
 
 export const maxDuration = 60;
-const LOGIN_TRIES = 10;
+// Essais ratés tolérés en 15 minutes : par adresse réseau, et pour tout le monde réuni.
+const TRIES_PER_IP = 10;
+const TRIES_ALL = 50;
+
+// Adresse du visiteur. Sur Vercel, x-real-ip est posé par Vercel lui-même et ne peut pas être imité.
+function clientIp(req: Request): string {
+  return req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "inconnue";
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const isId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
@@ -271,15 +278,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
     if (!adminCodeReady()) {
       return fail(`L'espace organisateur est fermé : ADMIN_CODE doit faire au moins ${MIN_ADMIN_CODE} caractères.`, 503);
     }
-    // Verrou commun à tous : au-delà de 10 essais ratés (ou en cours) en 15 minutes, tout est refusé.
+    // Verrou en deux étages : 10 essais ratés depuis une même adresse la bloquent, elle seule ;
+    // 50 essais ratés toutes adresses confondues bloquent tout le monde (attaque depuis plusieurs machines).
     // L'essai est noté avant la vérification, pour que des essais lancés en même temps se comptent entre eux.
+    // Un essai refusé pendant le verrou n'est pas compté : le verrou tombe 15 minutes après le dernier vrai essai.
+    const ip = clientIp(req);
     await q("delete from admin_logins where at < now() - interval '1 day'");
-    const attempt = (await q1<{ id: string }>("insert into admin_logins (ok) values (null) returning id"))!;
-    const recent = (await q1<{ n: number }>(
-      "select count(*)::int as n from admin_logins where ok is not true and at > now() - interval '15 minutes'",
+    const attempt = (await q1<{ id: string }>("insert into admin_logins (ok, ip) values (null, $1) returning id", [ip]))!;
+    const recent = (await q1<{ mine: number; all: number }>(
+      `select count(*) filter (where ip = $1)::int as mine, count(*)::int as all
+       from admin_logins where ok is not true and at > now() - interval '15 minutes'`,
+      [ip],
     ))!;
-    if (recent.n > LOGIN_TRIES) {
-      await q("update admin_logins set ok = false where id = $1", [attempt.id]);
+    if (recent.mine > TRIES_PER_IP || recent.all > TRIES_ALL) {
+      await q("delete from admin_logins where id = $1", [attempt.id]);
       return fail("Trop d'essais ratés : l'espace organisateur est verrouillé pendant 15 minutes.", 429);
     }
     const stamp = checkAdminCode(String(body.code ?? ""));

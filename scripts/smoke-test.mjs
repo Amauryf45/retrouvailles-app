@@ -173,12 +173,20 @@ try {
   const ok = await switchTo(server.base);
   check("bascule : acceptée depuis le site", ok.status === 303 && ok.headers.getSetCookie().some((c) => c.includes(g.Bob.token)));
 
-  // Verrou de l'espace organisateur : après 10 essais ratés, même le bon code est refusé.
-  // En dernier, puisque l'espace reste ensuite fermé 15 minutes.
-  const intrus = new Session(server.base);
-  const tries = await Promise.all(Array.from({ length: 12 }, () => intrus.admin("login", { code: "mauvais-code-123" })));
-  check("verrou : essais en rafale bloqués", tries.filter((t) => t.status === 429).length >= 2 && tries.every((t) => [401, 429].includes(t.status)));
-  check("verrou : bon code refusé pendant le verrou", (await new Session(server.base).admin("login", { code: CODE })).status === 429);
+  // Verrou de l'espace organisateur. En dernier, puisque l'espace reste ensuite fermé 15 minutes.
+  const loginFrom = (ip, code) =>
+    fetch(server.base + "/api/admin/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-real-ip": ip },
+      body: JSON.stringify({ code }),
+    }).then((res) => res.status);
+  const burst = await Promise.all(Array.from({ length: 13 }, () => loginFrom("10.0.0.1", "mauvais-code-123")));
+  check("verrou : rafale depuis une adresse bloquée", burst.filter((s) => s === 429).length >= 2 && burst.every((s) => s === 401 || s === 429));
+  check("verrou : l'adresse bloquée est refusée même avec le bon code", (await loginFrom("10.0.0.1", CODE)) === 429);
+  check("verrou : une autre adresse entre toujours", (await loginFrom("10.0.0.2", CODE)) === 200);
+  // Attaque répartie : 5 adresses x 10 essais dépassent le plafond commun de 50.
+  await Promise.all(["10.0.1.1", "10.0.1.2", "10.0.1.3", "10.0.1.4", "10.0.1.5"].flatMap((ip) => Array.from({ length: 10 }, () => loginFrom(ip, "mauvais-code-123"))));
+  check("verrou : au-delà de 50 échecs, tout le monde est bloqué", (await loginFrom("10.0.0.3", CODE)) === 429);
 } catch (e) {
   failures.push("exception : " + (e.stack ?? e));
   console.log(server.log());

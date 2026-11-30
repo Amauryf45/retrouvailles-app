@@ -66,12 +66,14 @@ create table if not exists settings (
 );
 
 -- Essais de connexion à l'espace organisateur, pour verrouiller après trop d'échecs.
--- ok : null tant que l'essai est en cours, puis true ou false.
+-- ok : null tant que l'essai est en cours, puis true ou false. ip : adresse réseau de l'essai.
 create table if not exists admin_logins (
   id bigserial primary key,
   ok boolean,
   at timestamptz not null default now()
 );
+alter table admin_logins add column if not exists ip text not null default '';
+create index if not exists admin_logins_at_idx on admin_logins (at);
 
 create table if not exists mail_log (
   id uuid primary key default gen_random_uuid(),
