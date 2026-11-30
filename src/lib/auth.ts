@@ -40,16 +40,22 @@ export async function currentGuest(): Promise<Me | null> {
   );
 }
 
+// En dessous de 12 caractères, le code se devine trop vite : l'espace organisateur reste fermé.
+export const MIN_ADMIN_CODE = 12;
+export function adminCodeReady(): boolean {
+  return (process.env.ADMIN_CODE ?? "").length >= MIN_ADMIN_CODE;
+}
+
 // Le cookie admin contient une empreinte du code, jamais le code lui-même.
 function adminStamp(): string | null {
   const code = process.env.ADMIN_CODE;
-  if (!code || code.length < 6) return null;
+  if (!code || !adminCodeReady()) return null;
   return createHash("sha256").update("rv-admin:" + code).digest("base64url");
 }
 
 export function checkAdminCode(input: string): string | null {
   const code = process.env.ADMIN_CODE;
-  if (!code || code.length < 6) return null;
+  if (!code || !adminCodeReady()) return null;
   const a = createHash("sha256").update(input).digest();
   const b = createHash("sha256").update(code).digest();
   return timingSafeEqual(a, b) ? adminStamp() : null;

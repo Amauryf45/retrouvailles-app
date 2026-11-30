@@ -28,7 +28,7 @@ The script prints one fake guest's personal link. Open it to browse as that gues
 
 | Variable | Needed | What it does |
 |---|---|---|
-| `ADMIN_CODE` | yes | Code for `/admin`. Use 12 characters or more: it is the only lock on the organizer space. |
+| `ADMIN_CODE` | yes | Code for `/admin`, 12 characters or more (shorter codes keep `/admin` closed). After 10 wrong codes in 15 minutes, `/admin` locks for everyone for 15 minutes. |
 | `DATABASE_URL` | in production | Postgres connection string. Empty means the embedded dev database. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | optional | Turns on mail sending from `/admin`. With Gmail: `smtp.gmail.com`, `465`, your address, and an app password. |
 | `MAIL_FROM` | optional | Sender shown in mails. Defaults to `SMTP_USER`. |
@@ -49,7 +49,7 @@ commit them.
 ## How it works
 
 - **Identity:** each guest has a secret personal link (`/i/<token>`). Opening it sets a cookie.
-  No password. All database access happens on the server, the browser never talks to Postgres.
+  No password. If the device is already signed in as someone else, the site asks before switching. All database access happens on the server, the browser never talks to Postgres.
 - **Candidate weekends:** computed from the birthday date entered in `/admin`: every weekend
   (Friday to Sunday) in the 4 weeks before and after, plus the long weekends with a French public
   holiday in the 4 months before and after. Rules live in `src/lib/weekends.ts`.
@@ -69,7 +69,7 @@ commit them.
 npm run build && npm run smoke
 ```
 
-64 end-to-end checks against a real server on an empty in-memory database. To replay them on
+72 end-to-end checks against a real server on an empty in-memory database. To replay them on
 another Postgres (empty and disposable), set `SMOKE_DATABASE_URL`.
 
 ## Layout

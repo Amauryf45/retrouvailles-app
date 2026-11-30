@@ -150,6 +150,35 @@ try {
   for (const path of ["/", "/dates", "/liens", "/carte", "/profil", "/admin", `/p/${g.Bob.id}`, "/desinscription/abc"]) {
     check(`page ${path} répond`, (await alice.get(path)).status === 200);
   }
+
+  // Lien d'un autre invité ouvert sur un appareil déjà connecté : confirmation demandée
+  r = await alice.get(`/i/${g.Bob.token}`);
+  check("lien d'un autre : confirmation demandée", (r.headers.get("location") ?? "").includes(`/i/${g.Bob.token}/confirmer`));
+  check("lien d'un autre : session inchangée", (await alice.get("/api/state")).data.me.id === g.Alice.id);
+  r = await alice.get(`/i/${g.Bob.token}/confirmer`);
+  check("confirmation : nomme les deux personnes", r.status === 200 && r.text.includes("Bob") && r.text.includes("Alice"));
+  const switchTo = (origin) =>
+    fetch(server.base + "/api/switch", {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Cookie: [...alice.cookies].map(([k, v]) => `${k}=${v}`).join("; "),
+        ...(origin ? { Origin: origin } : {}),
+      },
+      body: `token=${encodeURIComponent(g.Bob.token)}`,
+    });
+  check("bascule : refusée depuis un autre site", (await switchTo("https://ailleurs.example")).status === 403);
+  check("bascule : refusée sans origine", (await switchTo(null)).status === 403);
+  const ok = await switchTo(server.base);
+  check("bascule : acceptée depuis le site", ok.status === 303 && ok.headers.getSetCookie().some((c) => c.includes(g.Bob.token)));
+
+  // Verrou de l'espace organisateur : après 10 essais ratés, même le bon code est refusé.
+  // En dernier, puisque l'espace reste ensuite fermé 15 minutes.
+  const intrus = new Session(server.base);
+  const tries = await Promise.all(Array.from({ length: 12 }, () => intrus.admin("login", { code: "mauvais-code-123" })));
+  check("verrou : essais en rafale bloqués", tries.filter((t) => t.status === 429).length >= 2 && tries.every((t) => [401, 429].includes(t.status)));
+  check("verrou : bon code refusé pendant le verrou", (await new Session(server.base).admin("login", { code: CODE })).status === 429);
 } catch (e) {
   failures.push("exception : " + (e.stack ?? e));
   console.log(server.log());

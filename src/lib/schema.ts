@@ -65,6 +65,14 @@ create table if not exists settings (
   value text not null
 );
 
+-- Essais de connexion à l'espace organisateur, pour verrouiller après trop d'échecs.
+-- ok : null tant que l'essai est en cours, puis true ou false.
+create table if not exists admin_logins (
+  id bigserial primary key,
+  ok boolean,
+  at timestamptz not null default now()
+);
+
 create table if not exists mail_log (
   id uuid primary key default gen_random_uuid(),
   subject text not null,

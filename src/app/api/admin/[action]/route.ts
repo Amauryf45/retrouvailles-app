@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { q, q1 } from "@/lib/db";
-import { ADMIN_COOKIE, GUEST_COOKIE, checkAdminCode, cookieOpts, fail, isAdmin, json, newToken } from "@/lib/auth";
+import { ADMIN_COOKIE, GUEST_COOKIE, MIN_ADMIN_CODE, adminCodeReady, checkAdminCode, cookieOpts, fail, isAdmin, json, newToken } from "@/lib/auth";
 import { loadSettings } from "@/lib/state";
 import { mailConfigured, sendToAll, type Recipient } from "@/lib/mail";
 import { TAG_COLORS } from "@/lib/schema";
 import { weekendsAround } from "@/lib/weekends";
 
 export const maxDuration = 60;
+const LOGIN_TRIES = 10;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const isId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
@@ -267,7 +268,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
   const body = await req.json().catch(() => ({}));
 
   if (action === "login") {
+    if (!adminCodeReady()) {
+      return fail(`L'espace organisateur est fermé : ADMIN_CODE doit faire au moins ${MIN_ADMIN_CODE} caractères.`, 503);
+    }
+    // Verrou commun à tous : au-delà de 10 essais ratés (ou en cours) en 15 minutes, tout est refusé.
+    // L'essai est noté avant la vérification, pour que des essais lancés en même temps se comptent entre eux.
+    await q("delete from admin_logins where at < now() - interval '1 day'");
+    const attempt = (await q1<{ id: string }>("insert into admin_logins (ok) values (null) returning id"))!;
+    const recent = (await q1<{ n: number }>(
+      "select count(*)::int as n from admin_logins where ok is not true and at > now() - interval '15 minutes'",
+    ))!;
+    if (recent.n > LOGIN_TRIES) {
+      await q("update admin_logins set ok = false where id = $1", [attempt.id]);
+      return fail("Trop d'essais ratés : l'espace organisateur est verrouillé pendant 15 minutes.", 429);
+    }
     const stamp = checkAdminCode(String(body.code ?? ""));
+    await q("update admin_logins set ok = $1 where id = $2", [!!stamp, attempt.id]);
     if (!stamp) {
       await new Promise((r) => setTimeout(r, 800)); // freine les essais en série
       return fail("Code incorrect", 401);
