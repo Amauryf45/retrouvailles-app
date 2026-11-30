@@ -1,0 +1,17 @@
+/node_modules
+/.next
+/out
+
+# secrets : jamais dans le repo
+.env
+.env.*
+!.env.example
+
+.vercel
+/.data
+.DS_Store
+*.log
+*.tsbuildinfo
+next-env.d.ts
+
+.next-check

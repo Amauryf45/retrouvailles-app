@@ -1,0 +1,6 @@
+# Jamais envoyé à Vercel : base de démo locale, builds locaux, journaux.
+/.data
+/.next
+/.next-check
+node_modules
+*.log
